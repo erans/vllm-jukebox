@@ -73,7 +73,7 @@ scripts/                     # Smoke test scripts
 
 ## Dependencies
 
-- `github.com/gofiber/fiber/v2` - HTTP framework
+- `github.com/gofiber/fiber/v2` - HTTP framework (upstream-deprecated in favor of `fiber/v3`; v3 is a breaking migration, tracked as a follow-up)
 - `github.com/prometheus/client_golang` - Metrics
 - `gopkg.in/yaml.v3` - Configuration parsing
 - `github.com/google/uuid` - Request IDs

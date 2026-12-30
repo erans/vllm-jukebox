@@ -75,12 +75,14 @@ func ForwardFiber(c *fiber.Ctx, opts ForwardOptions) error {
 		return err
 	}
 
+	hdr := &c.Response().Header
 	for k, values := range resp.Header {
 		if shouldSkipResponseHeader(k) {
 			continue
 		}
 		for _, v := range values {
-			c.Append(k, v)
+			// Ctx.Append comma-joins repeated values, which corrupts Set-Cookie.
+			hdr.Add(k, v)
 		}
 	}
 

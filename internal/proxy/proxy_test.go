@@ -143,3 +143,61 @@ func TestForwardFiber_Buffered_OnDoneAfterSend(t *testing.T) {
 		t.Fatalf("status: %d", resp.StatusCode)
 	}
 }
+
+// Forwarding must preserve multi-valued request and response headers and drop
+// hop-by-hop headers in both directions.
+func TestForwardFiber_HeaderForwarding(t *testing.T) {
+	var gotXFF []string
+	var gotConnection, gotTe string
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotXFF = r.Header.Values("X-Forwarded-For")
+		gotConnection = r.Header.Get("Connection")
+		gotTe = r.Header.Get("Te")
+		w.Header().Add("X-Resp", "one")
+		w.Header().Add("X-Resp", "two")
+		w.Header().Add("Set-Cookie", "a=1; Path=/")
+		w.Header().Add("Set-Cookie", "b=2; Path=/")
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{}`)
+	}))
+	defer upstream.Close()
+
+	app := fiber.New()
+	app.Post("/v1/chat/completions", func(c *fiber.Ctx) error {
+		return proxy.ForwardFiber(c, proxy.ForwardOptions{BaseURL: upstream.URL, RequestID: "req-1"})
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Add("X-Forwarded-For", "1.1.1.1")
+	req.Header.Add("X-Forwarded-For", "2.2.2.2")
+	req.Header.Set("Connection", "keep-alive")
+	req.Header.Set("Te", "trailers")
+
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("test request: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status: %d", resp.StatusCode)
+	}
+	if len(gotXFF) != 2 || gotXFF[0] != "1.1.1.1" || gotXFF[1] != "2.2.2.2" {
+		t.Fatalf("multi-value X-Forwarded-For not preserved: %v", gotXFF)
+	}
+	if gotConnection != "" {
+		t.Fatalf("hop-by-hop Connection forwarded upstream: %q", gotConnection)
+	}
+	if gotTe != "" {
+		t.Fatalf("hop-by-hop Te forwarded upstream: %q", gotTe)
+	}
+	if got := resp.Header.Values("X-Resp"); len(got) != 2 || got[0] != "one" || got[1] != "two" {
+		t.Fatalf("multi-value response header not preserved: %q", got)
+	}
+	wantCookies := []string{"a=1; Path=/", "b=2; Path=/"}
+	if got := resp.Header.Values("Set-Cookie"); len(got) != 2 || got[0] != wantCookies[0] || got[1] != wantCookies[1] {
+		t.Fatalf("multiple Set-Cookie headers not preserved: %q", got)
+	}
+}

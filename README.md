@@ -21,7 +21,7 @@ This is useful when:
 
 ## Requirements
 
-- Go (to build `jukebox`)
+- Go 1.26+ (to build `jukebox`; see `go.mod`)
 - A way to run vLLM:
   - Recommended: `uvx` (default `vllm.binary: "uvx"`), which runs vLLM as `uvx vllm serve ...`
   - Alternative: set `vllm.binary: "vllm"` if you have `vllm` installed directly
